@@ -1,0 +1,125 @@
+name: collect
+
+# Long-running collection from the live feed. A GitHub-hosted job stops at six
+# hours, so the run is split into segments that run back to back and pass the
+# Iceberg warehouse to each other as an artifact. The report job builds the dbt
+# marts on the result and writes a summary to the run page.
+#
+# Each segment restarts the producer, which republishes every station once;
+# those copies carry the same event_id and are removed in staging. Between
+# segments (a few minutes of setup) each station is assumed to keep its state.
+on:
+  workflow_dispatch:
+    inputs:
+      segments:
+        description: Segments to run back to back
+        type: choice
+        options: ["1", "2", "3", "4", "5"]
+        default: "5"
+      minutes_per_segment:
+        description: Collection minutes per segment (at most 330)
+        type: number
+        default: 300
+      resume_run_id:
+        description: Optional ID of an earlier collect run to continue its warehouse
+        type: string
+        default: ""
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  segment-1:
+    uses: ./.github/workflows/collect-segment.yml
+    with:
+      minutes: ${{ inputs.minutes_per_segment }}
+      artifact: warehouse-1
+      resume_run_id: ${{ inputs.resume_run_id }}
+
+  segment-2:
+    needs: segment-1
+    if: fromJSON(inputs.segments) >= 2
+    uses: ./.github/workflows/collect-segment.yml
+    with:
+      minutes: ${{ inputs.minutes_per_segment }}
+      artifact: warehouse-2
+      previous_artifact: warehouse-1
+
+  segment-3:
+    needs: segment-2
+    if: fromJSON(inputs.segments) >= 3
+    uses: ./.github/workflows/collect-segment.yml
+    with:
+      minutes: ${{ inputs.minutes_per_segment }}
+      artifact: warehouse-3
+      previous_artifact: warehouse-2
+
+  segment-4:
+    needs: segment-3
+    if: fromJSON(inputs.segments) >= 4
+    uses: ./.github/workflows/collect-segment.yml
+    with:
+      minutes: ${{ inputs.minutes_per_segment }}
+      artifact: warehouse-4
+      previous_artifact: warehouse-3
+
+  segment-5:
+    needs: segment-4
+    if: fromJSON(inputs.segments) >= 5
+    uses: ./.github/workflows/collect-segment.yml
+    with:
+      minutes: ${{ inputs.minutes_per_segment }}
+      artifact: warehouse-5
+      previous_artifact: warehouse-4
+
+  report:
+    needs: [segment-1, segment-2, segment-3, segment-4, segment-5]
+    # Runs even if a later segment failed, on the newest warehouse there is.
+    if: always() && needs.segment-1.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PYICEBERG_CATALOG__DEFAULT__TYPE: sql
+      PYICEBERG_CATALOG__DEFAULT__URI: sqlite:///${{ github.workspace }}/data/catalog.db
+      PYICEBERG_CATALOG__DEFAULT__WAREHOUSE: file://${{ github.workspace }}/data/warehouse
+      DUCKDB_PATH: ${{ github.workspace }}/data/bikeshare.duckdb
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install -e ".[transform]"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: warehouse-*
+          path: artifacts
+      - name: Use the newest segment's warehouse
+        run: |
+          # A single matching artifact is unpacked straight into artifacts/.
+          if [ -f artifacts/catalog.db ]; then
+            latest=artifacts
+          else
+            latest=$(ls -d artifacts/warehouse-* | sort -t- -k2 -n | tail -n 1)
+          fi
+          echo "using $latest"
+          mkdir -p data
+          cp -r "$latest"/. data/
+      - name: dbt build
+        run: make transform
+      - name: Write the summary
+        if: always()
+        run: python scripts/collection_report.py --marts >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the final warehouse
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: warehouse-final
+          path: data/
+          retention-days: 30

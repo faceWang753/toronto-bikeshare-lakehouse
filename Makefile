@@ -29,9 +29,19 @@ run: up
 		echo "started $$s (pid $$(cat data/pids/$$s.pid))"; \
 	done
 
+# Stop the producer first and give the sink a moment to drain the topic; then
+# wait for each service to exit so the sink's last batch reaches Iceberg.
 stop:
 	@for s in $(SERVICES); do \
-		if [ -f data/pids/$$s.pid ]; then kill $$(cat data/pids/$$s.pid) 2>/dev/null && echo "stopped $$s"; rm -f data/pids/$$s.pid; fi; \
+		if [ -f data/pids/$$s.pid ]; then \
+			pid=$$(cat data/pids/$$s.pid); \
+			if kill $$pid 2>/dev/null; then \
+				for i in $$(seq 60); do kill -0 $$pid 2>/dev/null || break; sleep 1; done; \
+				echo "stopped $$s"; \
+			fi; \
+			rm -f data/pids/$$s.pid; \
+			if [ $$s = producer ]; then sleep 5; fi; \
+		fi; \
 	done
 
 status:

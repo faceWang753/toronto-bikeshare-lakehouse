@@ -80,12 +80,30 @@ Iceberg and builds the models; this is what CI runs.
 | `make ci` | Everything CI runs |
 | `make stop` / `make down` | Stop the services / stop Redpanda |
 
+### Long-running collection
+
+The `collect` workflow (**Actions → collect → Run workflow**) runs the same
+stack on a GitHub-hosted runner for up to about a day. A hosted job stops at six
+hours, so the run is split into segments of up to 330 minutes that run back to
+back and hand the Iceberg warehouse to each other as an artifact.
+`scripts/collect.sh` restarts any service that exits during a segment and stops
+the producer before the sink, so the last batch is written. A final job runs
+`dbt build` on the result and writes a summary of the data to the run page; the
+warehouse is kept as the `warehouse-final` artifact, and a later run can
+continue it by passing that run's ID.
+
+Each new segment starts a fresh producer, which republishes every station once;
+those copies have the same `event_id` and are dropped in staging. During the
+few minutes between segments a station is assumed to keep its last state.
+
 ## Data tests
 
 `dbt build` runs schema tests (unique and not-null keys, relationships) and
-three singular tests:
+four singular tests:
 
 - one row per station and hour in `fct_station_hourly`;
+- every state interval inside the time the feed was watched (a station that
+  last reported days before collection started must not claim those days);
 - at most 3,600 observed seconds per hour, and empty or full time never more
   than observed time;
 - bikes plus docks never above station capacity (a warning: real feeds break
@@ -97,7 +115,7 @@ three singular tests:
 src/bikeshare/      producer, sink, reference services; contract; Iceberg tables
 transform/          dbt project (staging → intermediate → marts) and data tests
 dashboard/          Streamlit app over the marts
-scripts/            fixture loader used by CI
+scripts/            fixture loader (CI), collection runner and run summary
 tests/              pytest suite
 ```
 
