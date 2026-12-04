@@ -10,8 +10,9 @@ models:
         tests:
           - not_null
           - relationships:
-              to: ref('dim_station')
-              field: station_id
+              arguments:
+                to: ref('dim_station')
+                field: station_id
               config:
                 severity: warn
       - name: last_reported

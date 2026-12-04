@@ -19,7 +19,7 @@ hours as (
     from bounds
 ),
 
-overlaps as (
+hour_slices as (
     select
         intervals.station_id,
         hours.hour_start,
@@ -45,5 +45,5 @@ select
     sum(seconds * num_docks_available) / nullif(sum(seconds), 0) as avg_docks_available,
     sum(case when is_empty then seconds else 0 end) as empty_seconds,
     sum(case when is_full then seconds else 0 end) as full_seconds
-from overlaps
+from hour_slices
 group by station_id, hour_start
