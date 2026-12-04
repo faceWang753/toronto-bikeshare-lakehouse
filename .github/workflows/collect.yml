@@ -37,7 +37,7 @@ jobs:
   segment-1:
     uses: ./.github/workflows/collect-segment.yml
     with:
-      minutes: ${{ inputs.minutes_per_segment }}
+      minutes: ${{ fromJSON(inputs.minutes_per_segment) }}
       artifact: warehouse-1
       resume_run_id: ${{ inputs.resume_run_id }}
 
@@ -46,7 +46,7 @@ jobs:
     if: fromJSON(inputs.segments) >= 2
     uses: ./.github/workflows/collect-segment.yml
     with:
-      minutes: ${{ inputs.minutes_per_segment }}
+      minutes: ${{ fromJSON(inputs.minutes_per_segment) }}
       artifact: warehouse-2
       previous_artifact: warehouse-1
 
@@ -55,7 +55,7 @@ jobs:
     if: fromJSON(inputs.segments) >= 3
     uses: ./.github/workflows/collect-segment.yml
     with:
-      minutes: ${{ inputs.minutes_per_segment }}
+      minutes: ${{ fromJSON(inputs.minutes_per_segment) }}
       artifact: warehouse-3
       previous_artifact: warehouse-2
 
@@ -64,7 +64,7 @@ jobs:
     if: fromJSON(inputs.segments) >= 4
     uses: ./.github/workflows/collect-segment.yml
     with:
-      minutes: ${{ inputs.minutes_per_segment }}
+      minutes: ${{ fromJSON(inputs.minutes_per_segment) }}
       artifact: warehouse-4
       previous_artifact: warehouse-3
 
@@ -73,14 +73,14 @@ jobs:
     if: fromJSON(inputs.segments) >= 5
     uses: ./.github/workflows/collect-segment.yml
     with:
-      minutes: ${{ inputs.minutes_per_segment }}
+      minutes: ${{ fromJSON(inputs.minutes_per_segment) }}
       artifact: warehouse-5
       previous_artifact: warehouse-4
 
   report:
     needs: [segment-1, segment-2, segment-3, segment-4, segment-5]
     # Runs even if a later segment failed, on the newest warehouse there is.
-    if: always() && needs.segment-1.result != 'cancelled'
+    if: always() && needs.segment-1.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -107,6 +107,10 @@ jobs:
             latest=artifacts
           else
             latest=$(ls -d artifacts/warehouse-* | sort -t- -k2 -n | tail -n 1)
+          fi
+          if [ -z "$latest" ] || [ ! -f "$latest/catalog.db" ]; then
+            echo "::error::no warehouse artifact found"
+            exit 1
           fi
           echo "using $latest"
           mkdir -p data
