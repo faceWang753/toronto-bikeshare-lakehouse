@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+import time
+from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime
 from typing import Any
 
@@ -11,6 +12,7 @@ from pyiceberg.catalog import Catalog, load_catalog
 from pyiceberg.exceptions import NamespaceAlreadyExistsError, NoSuchTableError
 from pyiceberg.table import Table
 from pyiceberg.transforms import DayTransform
+from sqlalchemy.exc import OperationalError
 
 TS = pa.timestamp("us", tz="UTC")
 
@@ -51,8 +53,27 @@ INFO_SCHEMA = pa.schema(
 )
 
 
-def get_catalog(name: str = "default") -> Catalog:
-    return load_catalog(name)
+def get_catalog(
+    name: str = "default",
+    attempts: int = 5,
+    delay_seconds: float = 0.5,
+    load: Callable[[str], Catalog] = load_catalog,
+) -> Catalog:
+    """Load the catalog, retrying briefly.
+
+    The SQL catalog creates its bookkeeping tables on first use. When two
+    services start at the same moment against a new SQLite file, one of them
+    loses that race with "table iceberg_tables already exists"; a second
+    attempt finds the tables and succeeds.
+    """
+    for attempt in range(1, attempts + 1):
+        try:
+            return load(name)
+        except OperationalError:
+            if attempt == attempts:
+                raise
+            time.sleep(delay_seconds * attempt)
+    raise AssertionError("unreachable")
 
 
 def ensure_table(

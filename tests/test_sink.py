@@ -2,8 +2,14 @@ from datetime import UTC, datetime
 
 import pytest
 from pyiceberg.catalog.sql import SqlCatalog
+from sqlalchemy.exc import OperationalError
 
-from bikeshare.catalog import STATUS_SCHEMA, ensure_status_table, status_rows_to_arrow
+from bikeshare.catalog import (
+    STATUS_SCHEMA,
+    ensure_status_table,
+    get_catalog,
+    status_rows_to_arrow,
+)
 from bikeshare.contracts import StationStatusEvent
 from bikeshare.sink import BatchBuffer
 
@@ -39,6 +45,31 @@ def test_buffer_flushes_on_age_measured_from_first_record():
     assert not buffer.should_flush()
     clock.now = 1060
     assert buffer.should_flush()
+
+
+def test_get_catalog_retries_the_startup_race():
+    # Seen live: the sink and the reference service started together and one
+    # crashed with "table iceberg_tables already exists".
+    calls = []
+
+    def flaky_load(name):
+        calls.append(name)
+        if len(calls) == 1:
+            raise OperationalError(
+                "CREATE TABLE iceberg_tables", {}, Exception("table iceberg_tables already exists")
+            )
+        return "catalog"
+
+    assert get_catalog("default", delay_seconds=0, load=flaky_load) == "catalog"
+    assert calls == ["default", "default"]
+
+
+def test_get_catalog_gives_up_after_the_last_attempt():
+    def always_fails(name):
+        raise OperationalError("CREATE TABLE iceberg_tables", {}, Exception("locked"))
+
+    with pytest.raises(OperationalError):
+        get_catalog("default", attempts=3, delay_seconds=0, load=always_fails)
 
 
 @pytest.fixture
