@@ -1,0 +1,49 @@
+version: 2
+
+models:
+  - name: stg_station_status
+    description: Deduplicated station state-change events.
+    columns:
+      - name: event_id
+        tests: [unique, not_null]
+      - name: station_id
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_station')
+              field: station_id
+              config:
+                severity: warn
+      - name: last_reported
+        tests: [not_null]
+
+  - name: int_station_state_intervals
+    description: Each station state with the interval during which it held.
+
+  - name: dim_station
+    description: Latest metadata per station.
+    columns:
+      - name: station_id
+        tests: [unique, not_null]
+      - name: capacity
+        tests: [not_null]
+
+  - name: fct_station_hourly
+    description: Time-weighted availability per station and hour.
+    columns:
+      - name: station_id
+        tests: [not_null]
+      - name: hour_start
+        tests: [not_null]
+
+  - name: mart_station_reliability
+    description: Share of time each station was empty or full over the last 7 days.
+    columns:
+      - name: station_id
+        tests: [unique, not_null]
+
+  - name: mart_system_hourly
+    description: System-wide availability per hour.
+    columns:
+      - name: hour_start
+        tests: [unique, not_null]
