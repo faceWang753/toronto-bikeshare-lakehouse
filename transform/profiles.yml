@@ -4,7 +4,9 @@ bikeshare:
     dev:
       type: duckdb
       path: "{{ env_var('DUCKDB_PATH', 'bikeshare.duckdb') }}"
-      threads: 4
+      # One thread: plugin sources are loaded into the "raw" schema while models
+      # compile, and parallel loads race on creating it ("write-write conflict").
+      threads: 1
       # Reads Iceberg sources through pyiceberg, using the same
       # PYICEBERG_CATALOG__DEFAULT__* settings as the ingestion services.
       plugins:
