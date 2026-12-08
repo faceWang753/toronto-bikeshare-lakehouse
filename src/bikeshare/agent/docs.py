@@ -19,7 +19,7 @@ from pathlib import Path
 import duckdb
 
 SOURCES = ("README.md", "docs/data_dictionary.md")
-EMBED_MODEL = os.environ.get("AGENT_EMBED_MODEL", "gemini-embedding-001")
+EMBED_MODEL = os.environ.get("AGENT_EMBED_MODEL", "gemini-embedding-2")
 Embedder = Callable[[Sequence[str]], list[list[float]]]
 
 

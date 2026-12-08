@@ -33,6 +33,10 @@ def truth_for(case: dict) -> list:
         return [row[0] for row in con.execute(case["truth_sql"]).fetchall()]
 
 
+class DailyQuota(Exception):
+    """The free tier's per-day request quota is used up; retrying today is pointless."""
+
+
 def ask_with_retry(question: str, attempts: int = 4):
     from bikeshare.agent.ask import ask
 
@@ -41,6 +45,8 @@ def ask_with_retry(question: str, attempts: int = 4):
             return ask(question)
         except Exception as exc:  # noqa: BLE001 - rate limits surface as several types
             text = str(exc)
+            if "PerDay" in text:
+                raise DailyQuota(text[:200]) from exc
             limited = any(s in text for s in ("429", "RESOURCE_EXHAUSTED", "503", "UNAVAILABLE"))
             if not limited or attempt == attempts - 1:
                 raise
@@ -59,51 +65,47 @@ def main() -> None:
     args = parser.parse_args()
 
     cases = yaml.safe_load((HERE / "questions.yaml").read_text())[: args.limit]
-    rows = []
+    from bikeshare.agent.agent import MODEL as model
+
+    out = HERE / "results"
+    out.mkdir(exist_ok=True)
+    stem = model.replace("/", "_")
+    saved = out / f"{stem}.json"
+    # Answers from earlier runs are kept, so a run cut short by a quota resumes later.
+    done = {r["id"]: r for r in json.loads(saved.read_text())["rows"]} if saved.exists() else {}
     for i, case in enumerate(cases):
+        if case["id"] in done:
+            continue
         truth = truth_for(case)
         try:
             turn = ask_with_retry(case["question"])
-            tools = [c["name"] for c in turn.tool_calls]
-            passed, reason = grade(case, turn.answer, truth, tools)
-            row = {
-                **turn.as_dict(),
-                "id": case["id"],
-                "kind": case["kind"],
-                "passed": passed,
-                "reason": reason,
-            }
-        except Exception as exc:  # noqa: BLE001
-            row = {
-                "id": case["id"],
-                "kind": case["kind"],
-                "question": case["question"],
-                "passed": False,
-                "reason": f"error: {exc}"[:300],
-                "answer": "",
-                "tool_calls": [],
-                "tool_errors": 0,
-                "model_calls": 0,
-                "input_tokens": 0,
-                "output_tokens": 0,
-                "seconds": 0.0,
-                "cost_usd": 0.0,
-            }
-        rows.append(row)
+        except DailyQuota as exc:
+            print(f"stopping, daily quota reached: {exc}", flush=True)
+            break
+        except Exception as exc:  # noqa: BLE001 - left unanswered for the next run
+            print(f"[{i + 1}/{len(cases)}] ERROR {case['id']} ({str(exc)[:120]})", flush=True)
+            continue
+        tools = [c["name"] for c in turn.tool_calls]
+        passed, reason = grade(case, turn.answer, truth, tools)
+        row = {**turn.as_dict(), "id": case["id"], "kind": case["kind"]}
+        row |= {"passed": passed, "reason": reason}
+        done[case["id"]] = row
+        saved.write_text(json.dumps({"rows": list(done.values())}, indent=2))
         print(
-            f"[{i + 1}/{len(cases)}] {'PASS' if row['passed'] else 'FAIL'} {case['id']}"
-            f" ({row['reason']})",
+            f"[{i + 1}/{len(cases)}] {'PASS' if passed else 'FAIL'} {case['id']} ({reason})",
             flush=True,
         )
-        if i < len(cases) - 1:
-            time.sleep(SLEEP)
+        time.sleep(SLEEP)
 
-    model = next((r.get("model") for r in rows if r.get("model")), "unknown")
+    rows = [done[c["id"]] for c in cases if c["id"] in done]
+    if not rows:
+        return
     answered = [r for r in rows if r["model_calls"]]
     seconds = [r["seconds"] for r in answered] or [0.0]
     summary = {
         "model": model,
-        "questions": len(rows),
+        "questions": len(cases),
+        "answered": len(rows),
         "passed": sum(r["passed"] for r in rows),
         "by_kind": {
             kind: f"{sum(r['passed'] for r in rows if r['kind'] == kind)}/"
@@ -119,15 +121,12 @@ def main() -> None:
         "total_cost_usd": round(sum(r["cost_usd"] for r in rows), 5),
     }
 
-    out = HERE / "results"
-    out.mkdir(exist_ok=True)
-    stem = model.replace("/", "_")
     (out / f"{stem}.json").write_text(json.dumps({"summary": summary, "rows": rows}, indent=2))
 
     lines = [
         f"# Evaluation: {model}",
         "",
-        f"**{summary['passed']} of {summary['questions']} passed.**",
+        f"**{summary['passed']} of {summary['answered']} answered passed.**",
         "",
         "| Measure | Value |",
         "|---|---|",

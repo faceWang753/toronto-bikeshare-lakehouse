@@ -9,7 +9,7 @@ from google.adk.agents import Agent
 from bikeshare.agent.docs import search_docs
 from bikeshare.agent.sql_tool import describe_table, list_tables, run_sql
 
-MODEL = os.environ.get("AGENT_MODEL", "gemini-2.5-flash")
+MODEL = os.environ.get("AGENT_MODEL", "gemini-3.5-flash")
 
 INSTRUCTION = """\
 You answer questions about Bike Share Toronto station availability.
