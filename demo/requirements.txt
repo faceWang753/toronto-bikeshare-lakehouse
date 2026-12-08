@@ -1,0 +1,7 @@
+# What Streamlit Community Cloud installs for demo/app.py. The app imports
+# bikeshare.agent from src/ directly, so the pipeline's dependencies stay out.
+streamlit>=1.38
+duckdb>=1.1
+pandas>=2.2
+google-adk>=2.0
+google-genai>=1.0
