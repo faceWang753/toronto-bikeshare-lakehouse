@@ -22,6 +22,26 @@ flowchart LR
     dbt --> dash["Streamlit dashboard"]
 ```
 
+## Results from a 25-hour run
+
+One run of the `collect` workflow on a GitHub-hosted runner, 4 to 5 December 2026:
+
+| Measure | Value |
+|---|---|
+| Feed observed | 25.1 hours, 1,079 stations |
+| State-change events published | 38,104 |
+| Messages if every snapshot had been published | about 6.49 million (change detection sent 99.4% fewer) |
+| Station-hours modelled | 27,053 |
+| Share of station time with no bike to rent | 22.3% |
+| Share of station time with no free dock | 5.1% |
+| Iceberg `station_status` table | 38,858 rows, 693 snapshots, 1,126 data files, 7.1 MiB |
+
+How to read these numbers:
+
+- This is one winter day, so it says nothing about a typical summer week.
+- Several stations were empty for the whole window. They are more likely out of service for the season than in demand, and they pull the 22.3% figure up.
+- 1,126 data files for 7 MiB is the small-file problem that the compaction item on the roadmap is there to fix.
+
 ## Design decisions
 
 **Publish changes, not snapshots.** The feed returns every station every few
