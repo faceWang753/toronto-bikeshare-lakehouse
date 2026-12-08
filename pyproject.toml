@@ -20,7 +20,8 @@ dependencies = [
 [project.optional-dependencies]
 transform = ["dbt-duckdb>=1.9", "duckdb>=1.1"]
 dashboard = ["streamlit>=1.38", "duckdb>=1.1"]
-dev = ["bikeshare-lakehouse[transform,dashboard]", "pytest>=8", "ruff>=0.6"]
+agent = ["google-adk>=2.0", "google-genai>=1.0", "pyyaml>=6", "duckdb>=1.1"]
+dev = ["bikeshare-lakehouse[transform,dashboard]", "pytest>=8", "pyyaml>=6", "ruff>=0.6"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/bikeshare"]

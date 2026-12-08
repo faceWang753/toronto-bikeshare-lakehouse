@@ -9,7 +9,7 @@ export DBT_PROFILES_DIR ?= $(CURDIR)/transform
 
 SERVICES := producer sink reference
 
-.PHONY: install dirs up down run stop status logs transform dashboard test lint fixture ci clean
+.PHONY: agent-index ask eval install dirs up down run stop status logs transform dashboard test lint fixture ci clean
 
 install:
 	pip install -e ".[dev]"
@@ -72,3 +72,13 @@ ci: lint test fixture transform
 
 clean:
 	rm -rf data transform/target transform/logs
+
+# Question answering over the marts (needs GEMINI_API_KEY; pip install -e ".[agent]").
+agent-index:
+	python -m bikeshare.agent.docs
+
+ask:
+	@python -m bikeshare.agent.ask "$(Q)"
+
+eval:
+	python evals/run.py
