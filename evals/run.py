@@ -40,7 +40,8 @@ def ask_with_retry(question: str, attempts: int = 4):
         try:
             return ask(question)
         except Exception as exc:  # noqa: BLE001 - rate limits surface as several types
-            limited = "429" in str(exc) or "RESOURCE_EXHAUSTED" in str(exc)
+            text = str(exc)
+            limited = any(s in text for s in ("429", "RESOURCE_EXHAUSTED", "503", "UNAVAILABLE"))
             if not limited or attempt == attempts - 1:
                 raise
             time.sleep(30 * (attempt + 1))
