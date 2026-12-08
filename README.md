@@ -42,6 +42,45 @@ How to read these numbers:
 - Several stations were empty for the whole window. They are more likely out of service for the season than in demand, and they pull the 22.3% figure up.
 - 1,126 data files for 7 MiB is the small-file problem that the compaction item on the roadmap is there to fix.
 
+## Asking questions in plain English
+
+`src/bikeshare/agent` puts a small question-answering agent on top of the marts. It is
+built with Google's Agent Development Kit and a Gemini model, and it has four tools:
+
+| Tool | What it does |
+|---|---|
+| `list_tables` | Names the four tables the agent may read |
+| `describe_table` | Returns the columns and types of one of them |
+| `run_sql` | Runs one read-only query against DuckDB |
+| `search_docs` | Retrieves passages from this README and `docs/data_dictionary.md` |
+
+```bash
+pip install -e '.[agent]'
+export GEMINI_API_KEY=...        # a free-tier key from Google AI Studio works
+make agent-index                 # embed the documents
+make ask Q="Which large station is full most often?"
+```
+
+How the model is kept in bounds:
+
+- **SQL is read-only by construction.** `run_sql` accepts a single `SELECT`, checked with
+  DuckDB's own parser rather than a keyword filter. The connection is opened read-only
+  with external access disabled, results are capped at 200 rows, and a query is
+  interrupted after 10 seconds.
+- **Definitions come from documents.** What "empty" means, why the percentages are
+  time-weighted, and what the data cannot say are written down once in the data
+  dictionary and retrieved by embedding similarity, with keyword search as the fallback
+  when no API key is set.
+- **Answers are checked against the data.** `evals/questions.yaml` holds 18 questions:
+  13 with a reference query that is recomputed on the loaded data at grading time, 3
+  answered from the documents, and 2 the agent should decline because the data does not
+  contain the answer. Grading is deterministic and does not use a model as judge.
+
+`make eval` runs the set and records, per question, the result, tool calls, tokens and
+seconds in `evals/results/`. A run that hits a rate limit can be started again and picks
+up where it stopped. The tool and grading tests (`tests/test_agent_tools.py`) need no API
+key.
+
 ## Design decisions
 
 **Publish changes, not snapshots.** The feed returns every station every few
