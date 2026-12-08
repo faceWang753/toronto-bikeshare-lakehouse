@@ -221,8 +221,7 @@ elif left == 0:
     st.info(
         "Today's live questions are used up. This demo runs on the model's free "
         "tier, which allows only a few requests a day; it resets at midnight "
-        "Pacific time."
-        + (" The recorded runs above show the agent." if runs["rows"] else "")
+        "Pacific time." + (" The recorded runs above show the agent." if runs["rows"] else "")
     )
 elif asked >= LIVE_PER_VISITOR:
     st.info(f"That was your {LIVE_PER_VISITOR} live questions, to leave some for other visitors.")
