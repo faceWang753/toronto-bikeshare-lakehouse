@@ -45,9 +45,32 @@ def test_budget_counts_calls_reuses_answers_and_resets_each_day():
     assert budget.reserve("Another question") == ("go", None)
     assert budget.reserve("A third question") == ("quota", None)
 
+    budget.release()
+    assert budget.left() == 1
+    assert budget.reserve("A third question") == ("go", None)
+
     day[0] = dt.date(2026, 12, 9)
     assert budget.left() == 2
 
     budget.exhaust()
     assert budget.left() == 0
     assert budget.reserve("Anything") == ("quota", None)
+
+
+def test_agent_prompt_carries_the_schema_read_from_the_database(tmp_path, monkeypatch):
+    import duckdb
+
+    pytest.importorskip("google.adk")
+    path = tmp_path / "marts.duckdb"
+    with duckdb.connect(str(path)) as con:
+        con.execute("create table dim_station as select 'a' as station_id, 15 as capacity")
+    monkeypatch.setenv("DUCKDB_PATH", str(path))
+    from bikeshare.agent import agent
+
+    text = agent.instruction()
+    assert "dim_station (1 rows)" in text
+    assert "station_id VARCHAR, capacity INTEGER" in text
+    assert "{" not in text
+
+    monkeypatch.setenv("DUCKDB_PATH", str(tmp_path / "missing.duckdb"))
+    assert "Call list_tables" in agent.instruction()

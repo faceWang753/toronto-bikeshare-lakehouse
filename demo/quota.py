@@ -50,6 +50,12 @@ class LiveBudget:
             self._used += 1
             return "go", None
 
+    def release(self) -> None:
+        """Give back a call that produced no answer, so a failure costs visitors nothing."""
+        with self._lock:
+            self._roll()
+            self._used = max(0, self._used - 1)
+
     def store(self, question: str, answer: dict) -> None:
         with self._lock:
             self._answers[normalise(question)] = answer

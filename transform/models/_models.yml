@@ -19,7 +19,9 @@ models:
         tests: [not_null]
 
   - name: int_station_state_intervals
-    description: Each station state with the interval during which it held.
+    description: >
+      Each station state with the interval during which it held. Stations that
+      were silent for more than a day before collection started are left out.
 
   - name: dim_station
     description: Latest metadata per station.

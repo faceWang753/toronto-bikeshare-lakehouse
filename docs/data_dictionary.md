@@ -53,6 +53,15 @@ the newest feed timestamp. Time before the window is not counted, even if the
 station last reported days earlier. During the few minutes between two
 collection segments a station is assumed to keep its last state.
 
+### Silent stations
+
+The feed keeps listing stations that have stopped reporting, with the counts
+from their last report, which can be months old. A station whose newest report
+is more than 24 hours older than the start of collection is treated as silent:
+it stays in `dim_station`, but it has no rows in `fct_station_hourly`,
+`mart_station_reliability` or `mart_system_hourly`, because its state during
+the window is not known.
+
 ## What the data does not tell you
 
 - It does not show trips or riders. A station that is empty all day may be in

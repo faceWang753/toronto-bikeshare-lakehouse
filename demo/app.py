@@ -98,12 +98,15 @@ def answer_live(question: str) -> tuple[dict | None, str]:
         if "PerDay" in text:
             budget().exhaust()
             return None, "quota"
+        budget().release()
         if any(s in text for s in ("429", "RESOURCE_EXHAUSTED", "503", "UNAVAILABLE")):
             return None, "busy"
         return None, "error"
     turn["asked_at"] = dt.datetime.now(dt.UTC).strftime("%Y-%m-%d %H:%M UTC")
-    if turn["answer"]:
-        budget().store(question, turn)
+    if not turn["answer"]:
+        budget().release()
+        return None, "error"
+    budget().store(question, turn)
     return turn, "live"
 
 
@@ -233,7 +236,7 @@ else:
     question = st.chat_input("For example: which station was empty most often?")
     if question:
         question = question.strip()[:MAX_QUESTION_CHARS]
-        with st.spinner("The agent is working: reading table definitions, writing SQL…"):
+        with st.spinner("The agent is working: writing SQL, running it, checking the result…"):
             turn, outcome = answer_live(question)
         if outcome in ("live", "cached"):
             if outcome == "live":
