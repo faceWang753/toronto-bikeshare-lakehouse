@@ -16,6 +16,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -110,9 +111,17 @@ def answer_live(question: str) -> tuple[dict | None, str]:
     return turn, "live"
 
 
+CODE_SPAN = re.compile(r"(```.*?```|`[^`\n]*`)", re.S)
+
+
 def safe_markdown(text: str) -> str:
     """Model output is shown as Markdown, minus the parts that could mislead or load anything."""
-    return text.replace("$", "\\$").replace("![", "!\\[").replace("<", "&lt;")
+    # Markdown shows code spans as written, so escaping inside them would be visible.
+    parts = CODE_SPAN.split(text)
+    return "".join(
+        part if n % 2 else part.replace("$", "\\$").replace("![", "!\\[").replace("<", "&lt;")
+        for n, part in enumerate(parts)
+    )
 
 
 def render(turn: dict, label: str) -> None:
