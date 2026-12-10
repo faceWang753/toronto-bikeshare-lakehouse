@@ -82,6 +82,16 @@
       select max(pct_time_full) from mart_station_reliability where capacity >= 20)
   requires_tool: run_sql
 
+- id: most_empty_station
+  kind: name
+  question: Which station was empty most often?
+  truth_sql: >
+    select station_name from mart_station_reliability
+    where pct_time_empty = (
+      select max(pct_time_empty) from mart_station_reliability
+      where pct_time_empty < 1)
+  requires_tool: run_sql
+
 - id: worst_hour_empty
   kind: count
   question: What is the largest number of stations that were mostly empty in a single hour?

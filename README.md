@@ -39,7 +39,7 @@ One run of the `collect` workflow on a GitHub-hosted runner, 4 to 5 December 202
 How to read these numbers:
 
 - This is one winter day, so it says nothing about a typical summer week.
-- 61 stations were empty for the whole window. They are more likely out of service for the season than in demand, and they pull the 22.4% figure up.
+- 61 stations were empty for the whole window. They are more likely out of service for the season than in demand, and they pull the 22.4% figure up. `mart_station_reliability.availability_changes` counts how often a station's bike or dock count changed, which separates stations that sat untouched from ones that were emptied by riders.
 - 16 stations had stopped reporting more than a day before the run started. The feed still lists them with old counts; they are left out of every figure except the station count.
 - 1,126 data files for 7 MiB is the small-file problem that the compaction item on the roadmap is there to fix.
 
@@ -74,8 +74,8 @@ How the model is kept in bounds:
   time-weighted, and what the data cannot say are written down once in the data
   dictionary and retrieved by embedding similarity, with keyword search as the fallback
   when no API key is set.
-- **Answers are checked against the data.** `evals/questions.yaml` holds 18 questions:
-  13 with a reference query that is recomputed on the loaded data at grading time, 3
+- **Answers are checked against the data.** `evals/questions.yaml` holds 19 questions:
+  14 with a reference query that is recomputed on the loaded data at grading time, 3
   answered from the documents, and 2 the agent should decline because the data does not
   contain the answer. Grading is deterministic and does not use a model as judge.
 

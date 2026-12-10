@@ -24,6 +24,8 @@ time-weighted averages over the observed part of the hour.
 One row per station over the last 7 days of observations. `pct_time_empty` and
 `pct_time_full` are fractions between 0 and 1: seconds empty (or full) divided
 by seconds observed. `observed_hours` is the denominator in hours.
+`availability_changes` is how many times the station's bike or dock count
+changed in that period.
 
 ### mart_system_hourly
 
@@ -61,6 +63,15 @@ is more than 24 hours older than the start of collection is treated as silent:
 it stays in `dim_station`, but it has no rows in `fct_station_hourly`,
 `mart_station_reliability` or `mart_system_hourly`, because its state during
 the window is not known.
+
+### Stations empty the whole time
+
+Some stations show no bikes for the entire period. A station whose bike and
+dock counts also never changed (`availability_changes` is 0) had no rental and
+no return while it was watched, so it is more likely out of service for the
+season than in demand; the feed cannot tell the two apart. "Which station was
+empty most often" therefore has no single answer: report how many stations
+were empty the whole time, then rank the rest.
 
 ## What the data does not tell you
 

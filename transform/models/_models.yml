@@ -44,6 +44,8 @@ models:
     columns:
       - name: station_id
         tests: [unique, not_null]
+      - name: availability_changes
+        tests: [not_null]
 
   - name: mart_system_hourly
     description: System-wide availability per hour.

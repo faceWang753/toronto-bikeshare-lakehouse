@@ -71,6 +71,15 @@ def test_agent_prompt_carries_the_schema_read_from_the_database(tmp_path, monkey
     assert "dim_station (1 rows)" in text
     assert "station_id VARCHAR, capacity INTEGER" in text
     assert "{" not in text
+    assert "The hourly data covers" not in text
+
+    with duckdb.connect(str(path)) as con:
+        con.execute(
+            "create table fct_station_hourly as select 'a' as station_id, "
+            "timestamptz '2026-12-04 20:00:00+00' + interval (i) hour as hour_start "
+            "from range(3) t(i)"
+        )
+    assert "The hourly data covers 3 clock hours" in agent.instruction()
 
     monkeypatch.setenv("DUCKDB_PATH", str(tmp_path / "missing.duckdb"))
     assert "Call list_tables" in agent.instruction()
