@@ -16,6 +16,13 @@ from sqlalchemy.exc import OperationalError
 
 TS = pa.timestamp("us", tz="UTC")
 
+# Every commit writes a new metadata.json. Without these the old ones are never
+# deleted: 693 commits in the 25-hour run left 199 MB of metadata for 7 MiB of data.
+MAINTENANCE_PROPERTIES = {
+    "write.metadata.delete-after-commit.enabled": "true",
+    "write.metadata.previous-versions-max": "20",
+}
+
 STATUS_TABLE = "station_status"
 INFO_TABLE = "station_information"
 
@@ -92,7 +99,7 @@ def ensure_table(
         catalog.create_namespace(namespace)
     except NamespaceAlreadyExistsError:
         pass
-    table = catalog.create_table(identifier, schema=schema)
+    table = catalog.create_table(identifier, schema=schema, properties=MAINTENANCE_PROPERTIES)
     if day_partition_on:
         with table.update_spec() as spec:
             spec.add_field(day_partition_on, DayTransform(), f"{day_partition_on}_day")

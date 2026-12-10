@@ -9,7 +9,7 @@ export DBT_PROFILES_DIR ?= $(CURDIR)/transform
 
 SERVICES := producer sink reference
 
-.PHONY: agent-index ask eval install dirs up down run stop status logs transform dashboard test lint fixture ci clean
+.PHONY: agent-index ask compact eval install dirs up down run stop status logs transform dashboard test lint fixture ci clean
 
 install:
 	pip install -e ".[dev]"
@@ -54,6 +54,10 @@ logs:
 
 transform: dirs
 	cd transform && dbt build
+
+# Rewrite each closed day as one file, expire old snapshots, delete unused files.
+compact:
+	python -m bikeshare.compact
 
 dashboard:
 	streamlit run dashboard/app.py

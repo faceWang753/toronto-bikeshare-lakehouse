@@ -41,7 +41,7 @@ How to read these numbers:
 - This is one winter day, so it says nothing about a typical summer week.
 - 61 stations were empty for the whole window. They are more likely out of service for the season than in demand, and they pull the 22.4% figure up. `mart_station_reliability.availability_changes` counts how often a station's bike or dock count changed, which separates stations that sat untouched from ones that were emptied by riders.
 - 16 stations had stopped reporting more than a day before the run started. The feed still lists them with old counts; they are left out of every figure except the station count.
-- 1,126 data files for 7 MiB is the small-file problem that the compaction item on the roadmap is there to fix.
+- 1,126 data files for 7 MiB is the small-file problem. [Compaction](#compaction-and-snapshot-expiry) turns them into 11.
 
 ## Asking questions in plain English
 
@@ -158,6 +158,45 @@ Each new segment starts a fresh producer, which republishes every station once;
 those copies have the same `event_id` and are dropped in staging. During the
 few minutes between segments a station is assumed to keep its last state.
 
+## Compaction and snapshot expiry
+
+The sink commits every two minutes, so the 25-hour run left `station_status` as
+1,126 small files and 693 snapshots. `make compact` rewrites each closed day as
+one file sorted by station and time, expires old snapshots, and deletes the
+files nothing refers to any more. On that run's warehouse:
+
+| | Before | After |
+|---|---:|---:|
+| Data files | 1,126 | 11 |
+| Data size | 7.11 MiB | 1.29 MiB |
+| Snapshots | 693 | 1 |
+| Manifests and manifest lists | 1,386 | 12 |
+| `metadata.json` files | 695 | 21 |
+| Table folder on disk | 209 MB | 13 MB |
+| Full scan with PyIceberg (best of 3) | 3.48 s | 0.04 s |
+| Scan planning | 1.10 s | 0.02 s |
+
+- **The rows are the same.** A hash over all 38,858 rows is identical before and
+  after. The marts rebuilt from the compacted table match too: every count is
+  equal, and the summed averages differ by at most 1e-11 because the rows are
+  added in a different order.
+- **Metadata was the bigger problem.** 7 MiB of data carried 199 MB of metadata.
+  Every commit writes a new `metadata.json` that lists every snapshot so far, and
+  PyIceberg keeps them all unless the table says otherwise. New tables are now
+  created with `write.metadata.delete-after-commit.enabled`, and compaction sets
+  it on older ones.
+- **It is safe while the sink is writing.** A day's old files are removed and its
+  new file added in one commit. If the sink committed to another day meanwhile,
+  PyIceberg replays the commit on top of it; if it added a file to the same day,
+  PyIceberg rejects the commit and the job reads the day again. `tests/test_compact.py`
+  makes the sink commit in the middle of a compaction, in both ways, and checks
+  that no row is lost.
+- **Limits.** PyIceberg 0.12 has no compaction of its own, so the job reads a
+  whole day into memory: fine for megabytes a day, not for gigabytes. Only days
+  before the current UTC day are rewritten by default. Expiring a snapshot ends
+  time travel to it. Superseded `metadata.json` files are removed on a local
+  warehouse only. The timings are from one run on a small cloud machine.
+
 ## Data tests
 
 `dbt build` runs schema tests (unique and not-null keys, relationships) and
@@ -183,7 +222,6 @@ tests/              pytest suite
 
 ## Roadmap
 
-- Compaction of small Iceberg files and snapshot expiry
 - Orchestrate `dbt build` (Airflow or Dagster) and make the hourly fact incremental
 - Join hourly weather to separate demand from rebalancing problems
 - Predict which stations will run empty in the next hour
